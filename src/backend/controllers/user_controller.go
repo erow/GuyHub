@@ -43,10 +43,7 @@ type RefreshTokenRequest struct {
 func (uc *UserController) Register(c *gin.Context) {
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code": 400,
-			"msg":  "参数错误: " + err.Error(),
-		})
+		models.Fail(c, models.CodeBadRequest, "参数错误: " + err.Error())
 		return
 	}
 

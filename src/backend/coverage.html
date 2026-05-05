@@ -1,0 +1,1395 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>controllers: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/guyhub/guyhub-backend/controllers/repository_controller.go (6.5%)</option>
+				
+				<option value="file1">github.com/guyhub/guyhub-backend/controllers/user_controller.go (0.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package controllers
+
+import (
+        "net/http"
+        "strconv"
+        "github.com/gin-gonic/gin"
+        "gorm.io/gorm"
+        "github.com/guyhub/guyhub-backend/models"
+)
+
+// RepositoryController 仓库控制器
+type RepositoryController struct {
+        DB *gorm.DB
+}
+
+// NewRepositoryController 创建仓库控制器实例
+func NewRepositoryController(db *gorm.DB) *RepositoryController <span class="cov8" title="1">{
+        return &amp;RepositoryController{DB: db}
+}</span>
+
+// CreateRepositoryRequest 创建仓库请求体
+type CreateRepositoryRequest struct {
+        Name        string `json:"name" binding:"required,min=1,max=100"`
+        Description string `json:"description" binding:"max=1000"`
+        IsPublic    *bool   `json:"is_public"`
+}
+
+// CreateRepository 创建仓库接口
+func (rc *RepositoryController) CreateRepository(c *gin.Context) <span class="cov0" title="0">{
+        var req CreateRepositoryRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // Set default value for IsPublic if not provided
+        <span class="cov0" title="0">if req.IsPublic == nil </span><span class="cov0" title="0">{
+                isPublic := true
+                req.IsPublic = &amp;isPublic
+        }</span>
+
+        <span class="cov0" title="0">userID := c.GetUint("user_id")
+
+        // 检查用户下是否已有同名仓库
+        var existingRepo models.Repository
+        if err := rc.DB.Where("user_id = ? AND name = ?", userID, req.Name).First(&amp;existingRepo).Error; err == nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "你已存在同名仓库",
+                })
+                return
+        }</span>
+
+        // 创建仓库
+        <span class="cov0" title="0">repo := models.Repository{
+                UserID:      userID,
+                Name:        req.Name,
+                Description: req.Description,
+                IsPublic:    req.IsPublic,
+        }
+
+        tx := rc.DB.Begin()
+        if err := tx.Create(&amp;repo).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "创建仓库失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 添加创建者为所有者
+        <span class="cov0" title="0">member := models.RepositoryMember{
+                RepositoryID: repo.ID,
+                UserID:       userID,
+                Role:         models.RepoRoleOwner,
+        }
+        if err := tx.Create(&amp;member).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "添加仓库所有者失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">tx.Commit()
+
+        // 返回仓库信息
+        rc.DB.Preload("User").First(&amp;repo, repo.ID)
+
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "创建仓库成功",
+                "data": repo,
+        })</span>
+}
+
+// GetRepositoryListRequest 查询仓库列表请求
+type GetRepositoryListRequest struct {
+        Page     int    `form:"page" default:"1"`
+        PageSize int    `form:"page_size" default:"10"`
+        Type     string `form:"type" binding:"oneof=personal public" default:"personal"` // personal: 个人仓库, public: 公开仓库
+}
+
+// UpdateRepositoryRequest 修改仓库请求
+type UpdateRepositoryRequest struct {
+        Name        string `json:"name" binding:"min=1,max=100"`
+        Description string `json:"description" binding:"max=1000"`
+        IsPublic    *bool  `json:"is_public"` // 使用指针避免false无法识别
+}
+
+// GetRepositoryList 查询仓库列表
+func (rc *RepositoryController) GetRepositoryList(c *gin.Context) <span class="cov0" title="0">{
+        var req GetRepositoryListRequest
+        if err := c.ShouldBindQuery(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">userID := c.GetUint("user_id")
+        offset := (req.Page - 1) * req.PageSize
+
+        // 先构建基础查询条件用于计数
+        baseQuery := rc.DB.Model(&amp;models.Repository{})
+        if req.Type == "personal" </span><span class="cov0" title="0">{
+                // 查询个人所有仓库（包括私有）
+                baseQuery = baseQuery.Where("user_id = ?", userID)
+        }</span> else<span class="cov0" title="0"> {
+                // 查询公开仓库
+                baseQuery = baseQuery.Where("is_public = ?", true)
+        }</span>
+
+        // 查询总数
+        <span class="cov0" title="0">var total int64
+        if err := baseQuery.Count(&amp;total).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "查询总数失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 构建查询列表的query
+        <span class="cov0" title="0">var repos []models.Repository
+        listQuery := baseQuery.Preload("User").Offset(offset).Limit(req.PageSize).Order("created_at desc")
+        if err := listQuery.Find(&amp;repos).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "查询仓库列表失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "查询成功",
+                "data": gin.H{
+                        "list":      repos,
+                        "total":     total,
+                        "page":      req.Page,
+                        "page_size": req.PageSize,
+                },
+        })</span>
+}
+
+// GetRepositoryDetail 查询仓库详情
+func (rc *RepositoryController) GetRepositoryDetail(c *gin.Context) <span class="cov0" title="0">{
+        repoID := c.Param("id")
+        var repo models.Repository
+        if err := rc.DB.Preload("User").First(&amp;repo, repoID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "仓库不存在",
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">userID := c.GetUint("user_id")
+        // 私有仓库校验访问权限
+        if !*repo.IsPublic </span><span class="cov0" title="0">{
+                var member models.RepositoryMember
+                if err := rc.DB.Where("repository_id = ? AND user_id = ?", repo.ID, userID).First(&amp;member).Error; err != nil </span><span class="cov0" title="0">{
+                        c.JSON(http.StatusForbidden, gin.H{
+                                "code": 403,
+                                "msg":  "无权限访问该仓库",
+                        })
+                        return
+                }</span>
+        }
+
+        // 查询仓库成员列表
+        <span class="cov0" title="0">var members []models.RepositoryMember
+        rc.DB.Preload("User").Where("repository_id = ?", repo.ID).Find(&amp;members)
+
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "查询成功",
+                "data": gin.H{
+                        "repository": repo,
+                        "members":    members,
+                },
+        })</span>
+}
+
+// UpdateRepository 修改仓库信息
+func (rc *RepositoryController) UpdateRepository(c *gin.Context) <span class="cov0" title="0">{
+        repoID := c.Param("id")
+        var req UpdateRepositoryRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">userID := c.GetUint("user_id")
+        var repo models.Repository
+        if err := rc.DB.First(&amp;repo, repoID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "仓库不存在",
+                })
+                return
+        }</span>
+
+        // 校验权限：仅所有者/管理员可操作
+        <span class="cov0" title="0">var member models.RepositoryMember
+        if err := rc.DB.Where("repository_id = ? AND user_id = ? AND role IN (?, ?)", repo.ID, userID, models.RepoRoleOwner, models.RepoRoleAdmin).First(&amp;member).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusForbidden, gin.H{
+                        "code": 403,
+                        "msg":  "无权限修改该仓库",
+                })
+                return
+        }</span>
+
+        // 检查是否有同名仓库
+        <span class="cov0" title="0">if req.Name != "" &amp;&amp; req.Name != repo.Name </span><span class="cov0" title="0">{
+                var existingRepo models.Repository
+                if err := rc.DB.Where("user_id = ? AND name = ? AND id != ?", repo.UserID, req.Name, repo.ID).First(&amp;existingRepo).Error; err == nil </span><span class="cov0" title="0">{
+                        c.JSON(http.StatusBadRequest, gin.H{
+                                "code": 400,
+                                "msg":  "已存在同名仓库",
+                        })
+                        return
+                }</span>
+                <span class="cov0" title="0">repo.Name = req.Name</span>
+        }
+
+        // 更新字段
+        <span class="cov0" title="0">if req.Description != "" </span><span class="cov0" title="0">{
+                repo.Description = req.Description
+        }</span>
+        <span class="cov0" title="0">if req.IsPublic != nil </span><span class="cov0" title="0">{
+                repo.IsPublic = req.IsPublic
+        }</span>
+
+        <span class="cov0" title="0">if err := rc.DB.Save(&amp;repo).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "更新仓库失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 重新加载关联用户信息
+        <span class="cov0" title="0">rc.DB.Preload("User").First(&amp;repo, repo.ID)
+
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "更新成功",
+                "data": repo,
+        })</span>
+}
+
+// DeleteRepository 删除仓库
+func (rc *RepositoryController) DeleteRepository(c *gin.Context) <span class="cov8" title="1">{
+        repoID := c.Param("id")
+        userID := c.GetUint("user_id")
+
+        var repo models.Repository
+        if err := rc.DB.First(&amp;repo, repoID).Error; err != nil </span><span class="cov8" title="1">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "仓库不存在",
+                })
+                return
+        }</span>
+
+        // 校验权限：仅所有者可删除
+        <span class="cov8" title="1">var member models.RepositoryMember
+        if err := rc.DB.Where("repository_id = ? AND user_id = ? AND role = ?", repo.ID, userID, models.RepoRoleOwner).First(&amp;member).Error; err != nil </span><span class="cov8" title="1">{
+                c.JSON(http.StatusForbidden, gin.H{
+                        "code": 403,
+                        "msg":  "无权限删除该仓库",
+                })
+                return
+        }</span>
+
+        // 开启事务删除相关数据
+        <span class="cov8" title="1">tx := rc.DB.Begin()
+
+        // 删除仓库成员
+        if err := tx.Where("repository_id = ?", repo.ID).Delete(&amp;models.RepositoryMember{}).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "删除仓库成员失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 删除仓库星标
+        <span class="cov8" title="1">if err := tx.Where("repository_id = ?", repo.ID).Delete(&amp;models.RepositoryStar{}).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "删除仓库星标失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 删除Fork关联
+        <span class="cov8" title="1">if err := tx.Where("original_repo_id = ? OR forked_repo_id = ?", repo.ID, repo.ID).Delete(&amp;models.RepositoryFork{}).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "删除Fork关联失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 删除仓库本身
+        <span class="cov8" title="1">if err := tx.Delete(&amp;repo).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "删除仓库失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov8" title="1">tx.Commit()
+
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "删除仓库成功",
+        })</span>
+}
+
+// ToggleStarRepository 星标/取消星标仓库
+func (rc *RepositoryController) ToggleStarRepository(c *gin.Context) <span class="cov0" title="0">{
+        repoID := c.Param("id")
+        userID := c.GetUint("user_id")
+
+        // 检查仓库是否存在
+        var repo models.Repository
+        if err := rc.DB.First(&amp;repo, repoID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "仓库不存在",
+                })
+                return
+        }</span>
+
+        // 私有仓库校验访问权限
+        <span class="cov0" title="0">if !*repo.IsPublic </span><span class="cov0" title="0">{
+                var member models.RepositoryMember
+                if err := rc.DB.Where("repository_id = ? AND user_id = ?", repo.ID, userID).First(&amp;member).Error; err != nil </span><span class="cov0" title="0">{
+                        c.JSON(http.StatusForbidden, gin.H{
+                                "code": 403,
+                                "msg":  "无权限访问该仓库",
+                        })
+                        return
+                }</span>
+        }
+
+        // 检查是否已经星标
+        <span class="cov0" title="0">var star models.RepositoryStar
+        err := rc.DB.Where("repository_id = ? AND user_id = ?", repo.ID, userID).First(&amp;star).Error
+
+        tx := rc.DB.Begin()
+        if err == nil </span><span class="cov0" title="0">{
+                // 已星标，取消星标
+                if err := tx.Delete(&amp;star).Error; err != nil </span><span class="cov0" title="0">{
+                        tx.Rollback()
+                        c.JSON(http.StatusInternalServerError, gin.H{
+                                "code": 500,
+                                "msg":  "取消星标失败: " + err.Error(),
+                        })
+                        return
+                }</span>
+                // 星标数减1
+                <span class="cov0" title="0">repo.StarCount -= 1
+                if err := tx.Save(&amp;repo).Error; err != nil </span><span class="cov0" title="0">{
+                        tx.Rollback()
+                        c.JSON(http.StatusInternalServerError, gin.H{
+                                "code": 500,
+                                "msg":  "更新星标数量失败: " + err.Error(),
+                        })
+                        return
+                }</span>
+                <span class="cov0" title="0">tx.Commit()
+                c.JSON(http.StatusOK, gin.H{
+                        "code": 200,
+                        "msg":  "取消星标成功",
+                        "data": gin.H{"is_starred": false, "star_count": repo.StarCount},
+                })</span>
+        } else<span class="cov0" title="0"> {
+                // 未星标，添加星标
+                newStar := models.RepositoryStar{
+                        RepositoryID: repo.ID,
+                        UserID:       userID,
+                }
+                if err := tx.Create(&amp;newStar).Error; err != nil </span><span class="cov0" title="0">{
+                        tx.Rollback()
+                        c.JSON(http.StatusInternalServerError, gin.H{
+                                "code": 500,
+                                "msg":  "星标失败: " + err.Error(),
+                        })
+                        return
+                }</span>
+                // 星标数加1
+                <span class="cov0" title="0">repo.StarCount += 1
+                if err := tx.Save(&amp;repo).Error; err != nil </span><span class="cov0" title="0">{
+                        tx.Rollback()
+                        c.JSON(http.StatusInternalServerError, gin.H{
+                                "code": 500,
+                                "msg":  "更新星标数量失败: " + err.Error(),
+                        })
+                        return
+                }</span>
+                <span class="cov0" title="0">tx.Commit()
+                c.JSON(http.StatusOK, gin.H{
+                        "code": 200,
+                        "msg":  "星标成功",
+                        "data": gin.H{"is_starred": true, "star_count": repo.StarCount},
+                })</span>
+        }
+}
+
+// GetUserStarredRepositories 查询用户星标仓库列表
+func (rc *RepositoryController) GetUserStarredRepositories(c *gin.Context) <span class="cov0" title="0">{
+        userID := c.GetUint("user_id")
+        pageStr := c.DefaultQuery("page", "1")
+        page, _ := strconv.Atoi(pageStr)
+        pageSizeStr := c.DefaultQuery("page_size", "10")
+        pageSize, _ := strconv.Atoi(pageSizeStr)
+        offset := (page - 1) * pageSize
+
+        var stars []models.RepositoryStar
+        var total int64
+
+        // 查询星标记录
+        query := rc.DB.Model(&amp;models.RepositoryStar{}).Where("user_id = ?", userID)
+        query.Count(&amp;total)
+        if err := query.Offset(offset).Limit(pageSize).Order("created_at desc").Find(&amp;stars).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "查询星标列表失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 提取仓库ID
+        <span class="cov0" title="0">repoIDs := make([]uint, len(stars))
+        for i, star := range stars </span><span class="cov0" title="0">{
+                repoIDs[i] = star.RepositoryID
+        }</span>
+
+        // 查询仓库详情
+        <span class="cov0" title="0">var repos = []models.Repository{}
+        if len(repoIDs) &gt; 0 </span><span class="cov0" title="0">{
+                if err := rc.DB.Preload("User").Where("id IN ?", repoIDs).Order("created_at desc").Find(&amp;repos).Error; err != nil </span><span class="cov0" title="0">{
+                        c.JSON(http.StatusInternalServerError, gin.H{
+                                "code": 500,
+                                "msg":  "查询仓库详情失败: " + err.Error(),
+                        })
+                        return
+                }</span>
+        }
+
+        <span class="cov0" title="0">c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "查询成功",
+                "data": gin.H{
+                        "list":      repos,
+                        "total":     total,
+                        "page":      page,
+                        "page_size": pageSize,
+                },
+        })</span>
+}
+
+// ForkRepository Fork仓库
+func (rc *RepositoryController) ForkRepository(c *gin.Context) <span class="cov0" title="0">{
+        repoID := c.Param("id")
+        userID := c.GetUint("user_id")
+
+        // 检查原仓库是否存在
+        var originalRepo models.Repository
+        if err := rc.DB.First(&amp;originalRepo, repoID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "原始仓库不存在",
+                })
+                return
+        }</span>
+
+        // 检查原仓库是否公开
+        <span class="cov0" title="0">if !*originalRepo.IsPublic </span><span class="cov0" title="0">{
+                var member models.RepositoryMember
+                if err := rc.DB.Where("repository_id = ? AND user_id = ?", originalRepo.ID, userID).First(&amp;member).Error; err != nil </span><span class="cov0" title="0">{
+                        c.JSON(http.StatusForbidden, gin.H{
+                                "code": 403,
+                                "msg":  "无权限访问该仓库",
+                        })
+                        return
+                }</span>
+        }
+
+        // 检查是否已经Fork过该仓库
+        <span class="cov0" title="0">var existingFork models.RepositoryFork
+        if err := rc.DB.Where("original_repo_id = ? AND user_id = ?", originalRepo.ID, userID).First(&amp;existingFork).Error; err == nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "你已经Fork过该仓库",
+                })
+                return
+        }</span>
+
+        // 检查用户下是否已有同名仓库
+        <span class="cov0" title="0">var existingRepo models.Repository
+        if err := rc.DB.Where("user_id = ? AND name = ?", userID, originalRepo.Name).First(&amp;existingRepo).Error; err == nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "你已存在同名仓库，请先重命名或删除",
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">tx := rc.DB.Begin()
+
+        // 创建Fork后的新仓库
+        newRepo := models.Repository{
+                UserID:      userID,
+                Name:        originalRepo.Name,
+                Description: originalRepo.Description,
+                IsPublic:    originalRepo.IsPublic,
+        }
+        if err := tx.Create(&amp;newRepo).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "创建Fork仓库失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 添加创建者为所有者
+        <span class="cov0" title="0">member := models.RepositoryMember{
+                RepositoryID: newRepo.ID,
+                UserID:       userID,
+                Role:         models.RepoRoleOwner,
+        }
+        if err := tx.Create(&amp;member).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "添加仓库所有者失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 创建Fork关联记录
+        <span class="cov0" title="0">forkRecord := models.RepositoryFork{
+                OriginalRepoID: originalRepo.ID,
+                ForkedRepoID:   newRepo.ID,
+                UserID:         userID,
+        }
+        if err := tx.Create(&amp;forkRecord).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "创建Fork关联失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 原仓库Fork数加1
+        <span class="cov0" title="0">originalRepo.ForkCount += 1
+        if err := tx.Save(&amp;originalRepo).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "更新Fork数量失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">tx.Commit()
+
+        // 加载新仓库关联用户信息
+        rc.DB.Preload("User").First(&amp;newRepo, newRepo.ID)
+
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "Fork成功",
+                "data": newRepo,
+        })</span>
+}
+
+// StarRepository 星标仓库接口
+func (rc *RepositoryController) StarRepository(c *gin.Context) <span class="cov0" title="0">{
+        repoID := c.Param("id")
+        userID := c.GetUint("user_id")
+
+        // 检查仓库是否存在
+        var repo models.Repository
+        if err := rc.DB.First(&amp;repo, repoID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "仓库不存在",
+                })
+                return
+        }</span>
+
+        // 私有仓库校验访问权限
+        <span class="cov0" title="0">if !*repo.IsPublic </span><span class="cov0" title="0">{
+                var member models.RepositoryMember
+                if err := rc.DB.Where("repository_id = ? AND user_id = ?", repo.ID, userID).First(&amp;member).Error; err != nil </span><span class="cov0" title="0">{
+                        c.JSON(http.StatusForbidden, gin.H{
+                                "code": 403,
+                                "msg":  "无权限访问该仓库",
+                        })
+                        return
+                }</span>
+        }
+
+        // 检查是否已经星标
+        <span class="cov0" title="0">var existingStar models.RepositoryStar
+        if err := rc.DB.Where("repository_id = ? AND user_id = ?", repo.ID, userID).First(&amp;existingStar).Error; err == nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "你已经星标过该仓库",
+                })
+                return
+        }</span>
+
+        // 创建星标
+        <span class="cov0" title="0">star := models.RepositoryStar{
+                RepositoryID: repo.ID,
+                UserID:       userID,
+        }
+        tx := rc.DB.Begin()
+        if err := tx.Create(&amp;star).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "星标失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 星标数加1
+        <span class="cov0" title="0">repo.StarCount += 1
+        if err := tx.Save(&amp;repo).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "更新星标数量失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">tx.Commit()
+
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "星标成功",
+        })</span>
+}
+
+// UnstarRepository 取消星标仓库接口
+func (rc *RepositoryController) UnstarRepository(c *gin.Context) <span class="cov0" title="0">{
+        repoID := c.Param("id")
+        userID := c.GetUint("user_id")
+
+        // 检查仓库是否存在
+        var repo models.Repository
+        if err := rc.DB.First(&amp;repo, repoID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "仓库不存在",
+                })
+                return
+        }</span>
+
+        // 私有仓库校验访问权限
+        <span class="cov0" title="0">if !*repo.IsPublic </span><span class="cov0" title="0">{
+                var member models.RepositoryMember
+                if err := rc.DB.Where("repository_id = ? AND user_id = ?", repo.ID, userID).First(&amp;member).Error; err != nil </span><span class="cov0" title="0">{
+                        c.JSON(http.StatusForbidden, gin.H{
+                                "code": 403,
+                                "msg":  "无权限访问该仓库",
+                        })
+                        return
+                }</span>
+        }
+
+        // 检查是否已经星标
+        <span class="cov0" title="0">var existingStar models.RepositoryStar
+        if err := rc.DB.Where("repository_id = ? AND user_id = ?", repo.ID, userID).First(&amp;existingStar).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "你还未星标该仓库",
+                })
+                return
+        }</span>
+
+        // 删除星标
+        <span class="cov0" title="0">tx := rc.DB.Begin()
+        if err := tx.Delete(&amp;existingStar).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "取消星标失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 星标数减1
+        <span class="cov0" title="0">repo.StarCount -= 1
+        if err := tx.Save(&amp;repo).Error; err != nil </span><span class="cov0" title="0">{
+                tx.Rollback()
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "更新星标数量失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">tx.Commit()
+
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "取消星标成功",
+        })</span>
+}</pre>
+		
+		<pre class="file" id="file1" style="display: none">package controllers
+
+import (
+        "net/http"
+        "strings"
+        "time"
+        "github.com/gin-gonic/gin"
+        "gorm.io/gorm"
+        "github.com/guyhub/guyhub-backend/models"
+        "github.com/guyhub/guyhub-backend/utils"
+)
+
+// UserController 用户控制器
+type UserController struct {
+        DB *gorm.DB
+}
+
+// NewUserController 创建用户控制器实例
+func NewUserController(db *gorm.DB) *UserController <span class="cov0" title="0">{
+        return &amp;UserController{DB: db}
+}</span>
+
+// RegisterRequest 注册请求体
+type RegisterRequest struct {
+        Username string `json:"username" binding:"required,min=3,max=20"`
+        Email    string `json:"email" binding:"required,email"`
+        Password string `json:"password" binding:"required,min=6,max=32"`
+        Avatar   string `json:"avatar"`
+}
+
+// LoginRequest 登录请求体
+type LoginRequest struct {
+        Account  string `json:"account" binding:"required"` // 支持用户名或邮箱登录
+        Password string `json:"password" binding:"required"`
+}
+
+// RefreshTokenRequest 刷新令牌请求体
+type RefreshTokenRequest struct {
+        RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+// Register 用户注册接口
+func (uc *UserController) Register(c *gin.Context) <span class="cov0" title="0">{
+        var req RegisterRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 检查用户名是否已存在
+        <span class="cov0" title="0">var existingUser models.User
+        if err := uc.DB.Where("username = ?", req.Username).First(&amp;existingUser).Error; err == nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "用户名已被注册",
+                })
+                return
+        }</span>
+
+        // 检查邮箱是否已存在
+        <span class="cov0" title="0">if err := uc.DB.Where("email = ?", req.Email).First(&amp;existingUser).Error; err == nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "邮箱已被注册",
+                })
+                return
+        }</span>
+
+        // 创建用户
+        <span class="cov0" title="0">user := models.User{
+                Username: req.Username,
+                Email:    req.Email,
+                Avatar:   req.Avatar,
+        }
+        if err := user.SetPassword(req.Password); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "密码加密失败",
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">if err := uc.DB.Create(&amp;user).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "用户创建失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "注册成功",
+                "data": gin.H{
+                        "id":         user.ID,
+                        "username":   user.Username,
+                        "email":      user.Email,
+                        "avatar":     user.Avatar,
+                        "created_at": user.CreatedAt,
+                },
+        })</span>
+}
+
+// Login 用户登录接口
+func (uc *UserController) Login(c *gin.Context) <span class="cov0" title="0">{
+        var req LoginRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 根据用户名或邮箱查找用户
+        <span class="cov0" title="0">var user models.User
+        if err := uc.DB.Where("username = ? OR email = ?", req.Account, req.Account).First(&amp;user).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusUnauthorized, gin.H{
+                        "code": 401,
+                        "msg":  "账号或密码错误",
+                })
+                return
+        }</span>
+
+        // 校验用户状态
+        <span class="cov0" title="0">if user.Status != 1 </span><span class="cov0" title="0">{
+                c.JSON(http.StatusUnauthorized, gin.H{
+                        "code": 401,
+                        "msg":  "账号已被禁用或删除",
+                })
+                return
+        }</span>
+
+        // 校验密码
+        <span class="cov0" title="0">if !user.CheckPassword(req.Password) </span><span class="cov0" title="0">{
+                c.JSON(http.StatusUnauthorized, gin.H{
+                        "code": 401,
+                        "msg":  "账号或密码错误",
+                })
+                return
+        }</span>
+
+        // 更新最后登录时间
+        <span class="cov0" title="0">now := time.Now()
+        user.LastLoginAt = &amp;now
+        uc.DB.Save(&amp;user)
+
+        // 生成令牌
+        accessToken, refreshToken, err := utils.GenerateToken(user.ID, user.Username)
+        if err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "生成令牌失败",
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "登录成功",
+                "data": gin.H{
+                        "access_token":  accessToken,
+                        "refresh_token": refreshToken,
+                        "user": gin.H{
+                                "id":            user.ID,
+                                "username":      user.Username,
+                                "email":         user.Email,
+                                "avatar":        user.Avatar,
+                                "last_login_at": user.LastLoginAt,
+                        },
+                },
+        })</span>
+}
+
+// RefreshToken 刷新令牌接口
+func (uc *UserController) RefreshToken(c *gin.Context) <span class="cov0" title="0">{
+        var req RefreshTokenRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 解析刷新令牌
+        <span class="cov0" title="0">claims, err := utils.ParseToken(req.RefreshToken)
+        if err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusUnauthorized, gin.H{
+                        "code": 401,
+                        "msg":  "无效的刷新令牌",
+                })
+                return
+        }</span>
+
+        // 查找用户
+        <span class="cov0" title="0">var user models.User
+        if err := uc.DB.First(&amp;user, claims.UserID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusUnauthorized, gin.H{
+                        "code": 401,
+                        "msg":  "用户不存在",
+                })
+                return
+        }</span>
+
+        // 校验用户状态
+        <span class="cov0" title="0">if user.Status != 1 </span><span class="cov0" title="0">{
+                c.JSON(http.StatusUnauthorized, gin.H{
+                        "code": 401,
+                        "msg":  "账号已被禁用或删除",
+                })
+                return
+        }</span>
+
+        // 生成新的令牌
+        <span class="cov0" title="0">newAccessToken, newRefreshToken, err := utils.GenerateToken(user.ID, user.Username)
+        if err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "生成新令牌失败",
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "令牌刷新成功",
+                "data": gin.H{
+                        "access_token":  newAccessToken,
+                        "refresh_token": newRefreshToken,
+                },
+        })</span>
+}
+
+// Logout 退出登录接口
+func (uc *UserController) Logout(c *gin.Context) <span class="cov0" title="0">{
+        // 从Header获取令牌
+        authHeader := c.Request.Header.Get("Authorization")
+        parts := strings.SplitN(authHeader, " ", 2)
+        token := parts[1]
+
+        // 将令牌加入黑名单，过期时间为24小时（和JWT有效期一致）
+        err := utils.AddTokenToBlacklist(token, 24)
+        if err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "退出登录失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">userID := c.GetUint("user_id")
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "退出登录成功",
+                "data": gin.H{
+                        "user_id": userID,
+                },
+        })</span>
+}
+
+// GetCurrentUser 获取当前用户信息接口
+func (uc *UserController) GetCurrentUser(c *gin.Context) <span class="cov0" title="0">{
+        userID := c.GetUint("user_id")
+        
+        var user models.User
+        if err := uc.DB.First(&amp;user, userID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "用户不存在",
+                })
+                return
+        }</span>
+        
+        <span class="cov0" title="0">c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "获取用户信息成功",
+                "data": gin.H{
+                        "id":         user.ID,
+                        "username":   user.Username,
+                        "email":      user.Email,
+                        "avatar":     user.Avatar,
+                        "bio":        user.Bio,
+                        "is_verified": user.IsVerified,
+                        "created_at": user.CreatedAt,
+                        "last_login_at": user.LastLoginAt,
+                },
+        })</span>
+}
+
+// UpdateUserRequest 更新用户信息请求体
+type UpdateUserRequest struct {
+        Username string `json:"username" binding:"omitempty,min=3,max=20"`
+        Avatar   string `json:"avatar" binding:"omitempty,url"`
+        Bio      string `json:"bio" binding:"omitempty,max=200"`
+}
+
+// UpdateUser 更新用户基本信息接口
+func (uc *UserController) UpdateUser(c *gin.Context) <span class="cov0" title="0">{
+        userID := c.GetUint("user_id")
+        
+        var req UpdateUserRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+        
+        // 检查用户名是否已被其他用户使用
+        <span class="cov0" title="0">if req.Username != "" </span><span class="cov0" title="0">{
+                var existingUser models.User
+                if err := uc.DB.Where("username = ? AND id != ?", req.Username, userID).First(&amp;existingUser).Error; err == nil </span><span class="cov0" title="0">{
+                        c.JSON(http.StatusBadRequest, gin.H{
+                                "code": 400,
+                                "msg":  "用户名已被使用",
+                        })
+                        return
+                }</span>
+        }
+        
+        // 更新用户信息
+        <span class="cov0" title="0">updateData := make(map[string]interface{})
+        if req.Username != "" </span><span class="cov0" title="0">{
+                updateData["username"] = req.Username
+        }</span>
+        <span class="cov0" title="0">if req.Avatar != "" </span><span class="cov0" title="0">{
+                updateData["avatar"] = req.Avatar
+        }</span>
+        <span class="cov0" title="0">if req.Bio != "" </span><span class="cov0" title="0">{
+                updateData["bio"] = req.Bio
+        }</span>
+        
+        <span class="cov0" title="0">if err := uc.DB.Model(&amp;models.User{}).Where("id = ?", userID).Updates(updateData).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "更新用户信息失败: " + err.Error(),
+                })
+                return
+        }</span>
+        
+        // 返回更新后的用户信息
+        <span class="cov0" title="0">var updatedUser models.User
+        uc.DB.First(&amp;updatedUser, userID)
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "更新用户信息成功",
+                "data": gin.H{
+                        "id":         updatedUser.ID,
+                        "username":   updatedUser.Username,
+                        "email":      updatedUser.Email,
+                        "avatar":     updatedUser.Avatar,
+                        "bio":        updatedUser.Bio,
+                        "is_verified": updatedUser.IsVerified,
+                },
+        })</span>
+}
+
+// ChangePasswordRequest 修改密码请求体
+type ChangePasswordRequest struct {
+        OldPassword string `json:"old_password" binding:"required,min=6,max=32"`
+        NewPassword string `json:"new_password" binding:"required,min=6,max=32"`
+}
+
+// ChangePassword 修改密码接口
+func (uc *UserController) ChangePassword(c *gin.Context) <span class="cov0" title="0">{
+        userID := c.GetUint("user_id")
+        
+        var req ChangePasswordRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+        
+        // 查找用户
+        <span class="cov0" title="0">var user models.User
+        if err := uc.DB.First(&amp;user, userID).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusNotFound, gin.H{
+                        "code": 404,
+                        "msg":  "用户不存在",
+                })
+                return
+        }</span>
+        
+        // 校验旧密码
+        <span class="cov0" title="0">if !user.CheckPassword(req.OldPassword) </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "旧密码错误",
+                })
+                return
+        }</span>
+        
+        // 设置新密码
+        <span class="cov0" title="0">if err := user.SetPassword(req.NewPassword); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "密码加密失败",
+                })
+                return
+        }</span>
+        
+        // 保存更新
+        <span class="cov0" title="0">if err := uc.DB.Save(&amp;user).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "修改密码失败: " + err.Error(),
+                })
+                return
+        }</span>
+        
+        <span class="cov0" title="0">c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "修改密码成功",
+        })</span>
+}
+
+// SendEmailVerifyCodeRequest 发送邮箱验证码请求体
+type SendEmailVerifyCodeRequest struct {
+        Email string `json:"email" binding:"required,email"`
+}
+
+// SendEmailVerifyCode 发送邮箱验证码接口
+func (uc *UserController) SendEmailVerifyCode(c *gin.Context) <span class="cov0" title="0">{
+        var req SendEmailVerifyCodeRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 检查邮箱是否已被其他用户验证
+        <span class="cov0" title="0">var existingUser models.User
+        if err := uc.DB.Where("email = ? AND is_verified = ?", req.Email, true).First(&amp;existingUser).Error; err == nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "该邮箱已被其他用户绑定",
+                })
+                return
+        }</span>
+
+        // 生成6位验证码
+        <span class="cov0" title="0">code := utils.GenerateVerifyCode()
+
+        // 存储验证码到Redis，有效期5分钟
+        err := utils.SaveVerifyCode(req.Email, code, 5)
+        if err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "生成验证码失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        // 发送邮件
+        <span class="cov0" title="0">err = utils.SendVerifyCode(req.Email, code)
+        if err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "验证码发送失败: " + err.Error(),
+                })
+                return
+        }</span>
+
+        <span class="cov0" title="0">c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "验证码发送成功",
+                "data": gin.H{
+                        "expires_in": 300,
+                },
+        })</span>
+}
+
+// VerifyEmailRequest 验证邮箱请求体
+type VerifyEmailRequest struct {
+        Email string `json:"email" binding:"required,email"`
+        Code  string `json:"code" binding:"required,len=6"`
+}
+
+// VerifyEmail 验证邮箱接口
+func (uc *UserController) VerifyEmail(c *gin.Context) <span class="cov0" title="0">{
+        userID := c.GetUint("user_id")
+        
+        var req VerifyEmailRequest
+        if err := c.ShouldBindJSON(&amp;req); err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "参数错误: " + err.Error(),
+                })
+                return
+        }</span>
+        
+        // 查找有效的验证码
+        <span class="cov0" title="0">var verifyCode models.EmailVerifyCode
+        if err := uc.DB.Where("user_id = ? AND email = ? AND code = ? AND expires_at &gt; ?", userID, req.Email, req.Code, time.Now()).First(&amp;verifyCode).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusBadRequest, gin.H{
+                        "code": 400,
+                        "msg":  "验证码错误或已过期",
+                })
+                return
+        }</span>
+        
+        // 更新用户邮箱和验证状态
+        <span class="cov0" title="0">updateData := map[string]interface{}{
+                "email":       req.Email,
+                "is_verified": true,
+        }
+        
+        if err := uc.DB.Model(&amp;models.User{}).Where("id = ?", userID).Updates(updateData).Error; err != nil </span><span class="cov0" title="0">{
+                c.JSON(http.StatusInternalServerError, gin.H{
+                        "code": 500,
+                        "msg":  "邮箱验证失败: " + err.Error(),
+                })
+                return
+        }</span>
+        
+        // 删除已使用的验证码
+        <span class="cov0" title="0">uc.DB.Delete(&amp;verifyCode)
+        
+        c.JSON(http.StatusOK, gin.H{
+                "code": 200,
+                "msg":  "邮箱验证成功",
+        })</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
