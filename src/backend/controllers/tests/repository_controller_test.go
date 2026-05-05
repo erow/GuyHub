@@ -1160,6 +1160,63 @@ func TestRepositoryController_DeleteRepository(t *testing.T) {
 		assert.Equal(t, float64(403), response["code"])
 		assert.Equal(t, "无权限删除该仓库", response["msg"])
 	})
+
+	// 测试场景8: 删除有多个不同角色成员的仓库，验证所有成员都被删除
+	t.Run("delete repository with multiple members of different roles", func(t *testing.T) {
+		// 创建仓库
+		multiMemberRepo := models.Repository{
+			UserID:   ownerUser.ID,
+			Name:     "multi-member-repo",
+			IsPublic: &True,
+		}
+		db.Create(&multiMemberRepo)
+		// 添加所有者
+		ownerMemberMulti := models.RepositoryMember{
+			RepositoryID: multiMemberRepo.ID,
+			UserID:       ownerUser.ID,
+			Role:         models.RepoRoleOwner,
+		}
+		db.Create(&ownerMemberMulti)
+		// 添加管理员
+		adminMemberMulti := models.RepositoryMember{
+			RepositoryID: multiMemberRepo.ID,
+			UserID:       normalUser.ID,
+			Role:         models.RepoRoleAdmin,
+		}
+		db.Create(&adminMemberMulti)
+		// 添加开发者
+		devUser := models.User{Username: "devuser", Email: "dev@example.com", Status: 1}
+		_ = devUser.SetPassword("password123")
+		db.Create(&devUser)
+		devMember := models.RepositoryMember{
+			RepositoryID: multiMemberRepo.ID,
+			UserID:       devUser.ID,
+			Role:         models.RepoRoleDeveloper,
+		}
+		db.Create(&devMember)
+		// 添加访客
+		guestUser := models.User{Username: "guestuser", Email: "guest@example.com", Status: 1}
+		_ = guestUser.SetPassword("password123")
+		db.Create(&guestUser)
+		guestMember := models.RepositoryMember{
+			RepositoryID: multiMemberRepo.ID,
+			UserID:       guestUser.ID,
+			Role:         models.RepoRoleGuest,
+		}
+		db.Create(&guestMember)
+
+		// 删除仓库
+		req, _ := http.NewRequest("DELETE", "/api/repo/"+fmt.Sprint(multiMemberRepo.ID), nil)
+		req.Header.Set("Authorization", "Bearer "+ownerToken)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusOK, w.Code)
+		// 验证所有成员已删除
+		var memberCount int64
+		db.Model(&models.RepositoryMember{}).Where("repository_id = ?", multiMemberRepo.ID).Count(&memberCount)
+		assert.Equal(t, int64(0), memberCount)
+	})
 }
 
 // TestRepositoryController_ToggleStarRepository 测试切换星标仓库接口
