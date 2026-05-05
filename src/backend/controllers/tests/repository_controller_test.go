@@ -1123,6 +1123,43 @@ func TestRepositoryController_DeleteRepository(t *testing.T) {
 		err = db.Where("id = ?", forkedRepo.ID).First(&existingForkedRepo).Error
 		assert.NoError(t, err)
 	})
+
+	// 测试场景7: 管理员角色用户尝试删除仓库（仅所有者可删除）
+	t.Run("admin role user try to delete repository", func(t *testing.T) {
+		// 创建仓库
+		adminTestRepo := models.Repository{
+			UserID:   ownerUser.ID,
+			Name:     "admin-test-repo",
+			IsPublic: &True,
+		}
+		db.Create(&adminTestRepo)
+		ownerMemberAdmin := models.RepositoryMember{
+			RepositoryID: adminTestRepo.ID,
+			UserID:       ownerUser.ID,
+			Role:         models.RepoRoleOwner,
+		}
+		db.Create(&ownerMemberAdmin)
+
+		// 添加普通用户为管理员
+		adminMember := models.RepositoryMember{
+			RepositoryID: adminTestRepo.ID,
+			UserID:       normalUser.ID,
+			Role:         models.RepoRoleAdmin,
+		}
+		db.Create(&adminMember)
+
+		// 使用普通用户（管理员角色）尝试删除
+		req, _ := http.NewRequest("DELETE", "/api/repo/"+fmt.Sprint(adminTestRepo.ID), nil)
+		req.Header.Set("Authorization", "Bearer "+normalToken)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusForbidden, w.Code)
+		var response map[string]interface{}
+		_ = json.Unmarshal(w.Body.Bytes(), &response)
+		assert.Equal(t, float64(403), response["code"])
+		assert.Equal(t, "无权限删除该仓库", response["msg"])
+	})
 }
 
 // TestRepositoryController_ToggleStarRepository 测试切换星标仓库接口
