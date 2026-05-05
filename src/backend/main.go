@@ -114,7 +114,7 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
-	log.Printf("服务启动成功，监听端口: %s", port)
-	r.Run(":" + port)
+log.Printf("服务启动成功，监听端口: %s", port)
+log.Fatal(r.Run(":" + port))
 }
 

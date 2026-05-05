@@ -26,8 +26,8 @@ func InitEmail(config EmailConfig) {
 
 // GenerateVerifyCode 生成6位数字验证码
 func GenerateVerifyCode() string {
-	rand.Seed(time.Now().UnixNano())
-	code := rand.Intn(900000) + 100000
+	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+	code := r.Intn(900000) + 100000
 	return strconv.Itoa(code)
 }
 

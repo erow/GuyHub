@@ -127,20 +127,30 @@ func (rc *RepositoryController) GetRepositoryList(c *gin.Context) {
 	userID := c.GetUint("user_id")
 	offset := (req.Page - 1) * req.PageSize
 
-	var repos []models.Repository
-	query := rc.DB.Preload("User").Offset(offset).Limit(req.PageSize).Order("created_at desc")
-
+	// 先构建基础查询条件用于计数
+	baseQuery := rc.DB.Model(&models.Repository{})
 	if req.Type == "personal" {
 		// 查询个人所有仓库（包括私有）
-		query = query.Where("user_id = ?", userID)
+		baseQuery = baseQuery.Where("user_id = ?", userID)
 	} else {
 		// 查询公开仓库
-		query = query.Where("is_public = ?", true)
+		baseQuery = baseQuery.Where("is_public = ?", true)
 	}
 
+	// 查询总数
 	var total int64
-	query.Count(&total)
-	if err := query.Find(&repos).Error; err != nil {
+	if err := baseQuery.Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"code": 500,
+			"msg":  "查询总数失败: " + err.Error(),
+		})
+		return
+	}
+
+	// 构建查询列表的query
+	var repos []models.Repository
+	listQuery := baseQuery.Preload("User").Offset(offset).Limit(req.PageSize).Order("created_at desc")
+	if err := listQuery.Find(&repos).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"code": 500,
 			"msg":  "查询仓库列表失败: " + err.Error(),
@@ -466,7 +476,7 @@ func (rc *RepositoryController) GetUserStarredRepositories(c *gin.Context) {
 	}
 
 	// 查询仓库详情
-	var repos []models.Repository
+	var repos = []models.Repository{}
 	if len(repoIDs) > 0 {
 		if err := rc.DB.Preload("User").Where("id IN ?", repoIDs).Order("created_at desc").Find(&repos).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{
