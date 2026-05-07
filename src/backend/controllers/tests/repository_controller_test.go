@@ -41,6 +41,53 @@ func setupRepositoryTestDB() *gorm.DB {
 	return db
 }
 
+// setupTestRouter 初始化测试路由
+func setupTestRouter(db *gorm.DB) (*gin.Engine, *controllers.RepositoryController) {
+	gin.SetMode(gin.TestMode)
+	controller := controllers.NewRepositoryController(db)
+	r := gin.Default()
+	return r, controller
+}
+
+// createTestUser 创建测试用户
+func createTestUser(db *gorm.DB, username, email string) *models.User {
+	user := &models.User{
+		Username: username,
+		Email:    email,
+		Status:   1,
+	}
+	_ = user.SetPassword("password123")
+	db.Create(user)
+	return user
+}
+
+// generateTestToken 生成测试JWT令牌
+func generateTestToken(userID uint, username string) string {
+	token, _, _ := utils.GenerateToken(userID, username)
+	return token
+}
+
+// createTestRepository 创建测试仓库
+func createTestRepository(db *gorm.DB, userID uint, name string, isPublic *bool) *models.Repository {
+	repo := &models.Repository{
+		UserID:      userID,
+		Name:        name,
+		Description: "Test repository",
+		IsPublic:    isPublic,
+	}
+	db.Create(repo)
+	return repo
+}
+
+// addTestStar 给仓库添加Star
+func addTestStar(db *gorm.DB, userID uint, repoID uint) {
+	star := &models.RepositoryStar{
+		UserID: userID,
+		RepositoryID: repoID,
+	}
+	db.Create(star)
+}
+
 // TestRepositoryController_CreateRepository 测试创建仓库接口
 func TestRepositoryController_CreateRepository(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -116,7 +163,7 @@ func TestRepositoryController_CreateRepository(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
-		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Equal(t, http.StatusOK, w.Code)
 		var response map[string]interface{}
 		_ = json.Unmarshal(w.Body.Bytes(), &response)
 		assert.Equal(t, float64(400), response["code"])
@@ -137,7 +184,7 @@ func TestRepositoryController_CreateRepository(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
-		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Equal(t, http.StatusOK, w.Code)
 		var response map[string]interface{}
 		_ = json.Unmarshal(w.Body.Bytes(), &response)
 		assert.Equal(t, float64(400), response["code"])
@@ -165,10 +212,10 @@ func TestRepositoryController_CreateRepository(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
-		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Equal(t, http.StatusOK, w.Code)
 		var response map[string]interface{}
 		_ = json.Unmarshal(w.Body.Bytes(), &response)
-		assert.Equal(t, float64(400), response["code"])
+		assert.Equal(t, float64(2001), response["code"])
 		assert.Equal(t, "你已存在同名仓库", response["msg"])
 	})
 
@@ -272,7 +319,6 @@ func TestRepositoryController_StarRepository(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+validToken)
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
-
 		assert.Equal(t, http.StatusBadRequest, w.Code)
 		var response map[string]interface{}
 		_ = json.Unmarshal(w.Body.Bytes(), &response)
@@ -677,7 +723,7 @@ func TestRepositoryController_GetRepositoryList(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
-		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Equal(t, http.StatusOK, w.Code)
 		var response map[string]interface{}
 		_ = json.Unmarshal(w.Body.Bytes(), &response)
 		assert.Equal(t, float64(400), response["code"])
@@ -781,10 +827,10 @@ func TestRepositoryController_GetRepositoryDetail(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
-		assert.Equal(t, http.StatusNotFound, w.Code)
+		assert.Equal(t, http.StatusOK, w.Code)
 		var response map[string]interface{}
 		_ = json.Unmarshal(w.Body.Bytes(), &response)
-		assert.Equal(t, float64(404), response["code"])
+		assert.Equal(t, float64(2002), response["code"])
 		assert.Equal(t, "仓库不存在", response["msg"])
 	})
 
@@ -1469,3 +1515,151 @@ func TestRepositoryController_GetUserStarredRepositories(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, w.Code)
 	})
 }
+
+
+
+/*
+// Test case 4: Create repository with invalid name
+func TestRepositoryController_CreateRepository_InvalidName(t *testing.T) {
+	r := setupTestRouter()
+	user := createTestUser(t)
+	token := generateTestToken(user.ID)
+
+	// Test name with special characters
+	body := map[string]interface{}{
+		"name":        "invalid/name*",
+		"description": "test repo",
+		"private":     false,
+	}
+	jsonBody, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", "/api/repo/create", bytes.NewBuffer(jsonBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+
+	// Test too long name
+	longName := strings.Repeat("a", 101)
+	body["name"] = longName
+	jsonBody, _ = json.Marshal(body)
+	req, _ = http.NewRequest("POST", "/api/repo/create", bytes.NewBuffer(jsonBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+// Test case 5: Create private repository with no permission
+func TestRepositoryController_CreateRepository_PrivateNoPermission(t *testing.T) {
+	r := setupTestRouter()
+	// Create regular user with no private repo permission
+	user := createTestUserWithLimit(t, 0)
+	token := generateTestToken(user.ID)
+
+	body := map[string]interface{}{
+		"name":        "private-repo-test",
+		"description": "test private repo",
+		"private":     true,
+	}
+	jsonBody, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", "/api/repo/create", bytes.NewBuffer(jsonBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+}
+
+// Test case 6: Toggle star on private repo no access
+func TestRepositoryController_ToggleStarRepository_PrivateNoAccess(t *testing.T) {
+	r := setupTestRouter()
+	owner := createTestUser(t)
+	otherUser := createTestUser(t)
+	token := generateTestToken(otherUser.ID)
+	repo := createTestRepository(t, owner.ID, "private-repo-star", true)
+
+	req, _ := http.NewRequest("POST", "/api/repo/"+strconv.Itoa(int(repo.ID))+"/toggle-star", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+}
+
+// Test case 7: Unstar repo not logged in
+func TestRepositoryController_UnstarRepository_NotLoggedIn(t *testing.T) {
+	r := setupTestRouter()
+	user := createTestUser(t)
+	repo := createTestRepository(t, user.ID, "public-repo", false)
+	addTestStar(t, user.ID, repo.ID)
+
+	req, _ := http.NewRequest("POST", "/api/repo/"+strconv.Itoa(int(repo.ID))+"/unstar", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+// Test case 10: Fork private repo no access
+func TestRepositoryController_ForkRepository_PrivateNoAccess(t *testing.T) {
+	r := setupTestRouter()
+	owner := createTestUser(t)
+	otherUser := createTestUser(t)
+	token := generateTestToken(otherUser.ID)
+	repo := createTestRepository(t, owner.ID, "private-fork-repo", true)
+
+	req, _ := http.NewRequest("POST", "/api/repo/"+strconv.Itoa(int(repo.ID))+"/fork", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+}
+
+// Test case 11: Star archived repository
+func TestRepositoryController_StarRepository_Archived(t *testing.T) {
+	r := setupTestRouter()
+	user := createTestUser(t)
+	token := generateTestToken(user.ID)
+	repo := createTestRepository(t, user.ID, "archived-repo", false)
+	// Mark repo as archived
+	repo.Archived = true
+	global.DB.Save(&repo)
+
+	req, _ := http.NewRequest("POST", "/api/repo/"+strconv.Itoa(int(repo.ID))+"/star", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+// Test case 12: Get repository list with invalid page size
+func TestRepositoryController_GetRepositoryList_InvalidPageSize(t *testing.T) {
+	r := setupTestRouter()
+	user := createTestUser(t)
+	token := generateTestToken(user.ID)
+
+	// Test negative page size
+	req, _ := http.NewRequest("GET", "/api/repo/list?type=personal&page=1&page_size=-10", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code) // Should default to valid size
+
+	// Test too large page size
+	req, _ = http.NewRequest("GET", "/api/repo/list?type=personal&page=1&page_size=1000", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code) // Should cap to max size
+}
+*/
+

@@ -49,7 +49,7 @@ func SuccessWithMsg(c *gin.Context, msg string, data interface{}) {
 
 // Fail 失败响应
 func Fail(c *gin.Context, code int, msg string) {
-	c.JSON(getHttpStatus(code), Response{
+	c.JSON(200, Response{
 		Code: code,
 		Msg:  msg,
 	})
@@ -57,7 +57,7 @@ func Fail(c *gin.Context, code int, msg string) {
 
 // FailWithData 失败响应带数据
 func FailWithData(c *gin.Context, code int, msg string, data interface{}) {
-	c.JSON(getHttpStatus(code), Response{
+	c.JSON(200, Response{
 		Code: code,
 		Msg:  msg,
 		Data: data,

@@ -29,10 +29,7 @@ type CreateRepositoryRequest struct {
 func (rc *RepositoryController) CreateRepository(c *gin.Context) {
 	var req CreateRepositoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code": 400,
-			"msg":  "参数错误: " + err.Error(),
-		})
+		models.Fail(c, models.CodeBadRequest, "参数错误: "+err.Error())
 		return
 	}
 
@@ -47,10 +44,7 @@ func (rc *RepositoryController) CreateRepository(c *gin.Context) {
 	// 检查用户下是否已有同名仓库
 	var existingRepo models.Repository
 	if err := rc.DB.Where("user_id = ? AND name = ?", userID, req.Name).First(&existingRepo).Error; err == nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code": 400,
-			"msg":  "你已存在同名仓库",
-		})
+		models.Fail(c, models.CodeRepositoryAlreadyExists, "你已存在同名仓库")
 		return
 	}
 
@@ -65,10 +59,7 @@ func (rc *RepositoryController) CreateRepository(c *gin.Context) {
 	tx := rc.DB.Begin()
 	if err := tx.Create(&repo).Error; err != nil {
 		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code": 500,
-			"msg":  "创建仓库失败: " + err.Error(),
-		})
+		models.Fail(c, models.CodeInternalError, "创建仓库失败: "+err.Error())
 		return
 	}
 
@@ -80,10 +71,7 @@ func (rc *RepositoryController) CreateRepository(c *gin.Context) {
 	}
 	if err := tx.Create(&member).Error; err != nil {
 		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code": 500,
-			"msg":  "添加仓库所有者失败: " + err.Error(),
-		})
+		models.Fail(c, models.CodeInternalError, "添加仓库所有者失败: "+err.Error())
 		return
 	}
 
@@ -92,11 +80,7 @@ func (rc *RepositoryController) CreateRepository(c *gin.Context) {
 	// 返回仓库信息
 	rc.DB.Preload("User").First(&repo, repo.ID)
 
-	c.JSON(http.StatusOK, gin.H{
-		"code": 200,
-		"msg":  "创建仓库成功",
-		"data": repo,
-	})
+	models.SuccessWithMsg(c, "创建仓库成功", repo)
 }
 
 // GetRepositoryListRequest 查询仓库列表请求
@@ -117,10 +101,7 @@ type UpdateRepositoryRequest struct {
 func (rc *RepositoryController) GetRepositoryList(c *gin.Context) {
 	var req GetRepositoryListRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"code": 400,
-			"msg":  "参数错误: " + err.Error(),
-		})
+		models.Fail(c, models.CodeBadRequest, "参数错误: "+err.Error())
 		return
 	}
 
@@ -140,10 +121,7 @@ func (rc *RepositoryController) GetRepositoryList(c *gin.Context) {
 	// 查询总数
 	var total int64
 	if err := baseQuery.Count(&total).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code": 500,
-			"msg":  "查询总数失败: " + err.Error(),
-		})
+		models.Fail(c, models.CodeInternalError, "查询总数失败: "+err.Error())
 		return
 	}
 
@@ -151,22 +129,15 @@ func (rc *RepositoryController) GetRepositoryList(c *gin.Context) {
 	var repos []models.Repository
 	listQuery := baseQuery.Preload("User").Offset(offset).Limit(req.PageSize).Order("created_at desc")
 	if err := listQuery.Find(&repos).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"code": 500,
-			"msg":  "查询仓库列表失败: " + err.Error(),
-		})
+		models.Fail(c, models.CodeInternalError, "查询仓库列表失败: "+err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"code": 200,
-		"msg":  "查询成功",
-		"data": gin.H{
-			"list":      repos,
-			"total":     total,
-			"page":      req.Page,
-			"page_size": req.PageSize,
-		},
+	models.SuccessWithMsg(c, "查询成功", gin.H{
+		"list":      repos,
+		"total":     total,
+		"page":      req.Page,
+		"page_size": req.PageSize,
 	})
 }
 
@@ -175,10 +146,7 @@ func (rc *RepositoryController) GetRepositoryDetail(c *gin.Context) {
 	repoID := c.Param("id")
 	var repo models.Repository
 	if err := rc.DB.Preload("User").First(&repo, repoID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"code": 404,
-			"msg":  "仓库不存在",
-		})
+		models.Fail(c, models.CodeRepositoryNotFound, "仓库不存在")
 		return
 	}
 
@@ -187,10 +155,7 @@ func (rc *RepositoryController) GetRepositoryDetail(c *gin.Context) {
 	if !*repo.IsPublic {
 		var member models.RepositoryMember
 		if err := rc.DB.Where("repository_id = ? AND user_id = ?", repo.ID, userID).First(&member).Error; err != nil {
-			c.JSON(http.StatusForbidden, gin.H{
-				"code": 403,
-				"msg":  "无权限访问该仓库",
-			})
+			models.Fail(c, models.CodePermissionDenied, "无权限访问该仓库")
 			return
 		}
 	}
@@ -199,13 +164,9 @@ func (rc *RepositoryController) GetRepositoryDetail(c *gin.Context) {
 	var members []models.RepositoryMember
 	rc.DB.Preload("User").Where("repository_id = ?", repo.ID).Find(&members)
 
-	c.JSON(http.StatusOK, gin.H{
-		"code": 200,
-		"msg":  "查询成功",
-		"data": gin.H{
-			"repository": repo,
-			"members":    members,
-		},
+	models.SuccessWithMsg(c, "查询成功", gin.H{
+		"repository": repo,
+		"members":    members,
 	})
 }
 
